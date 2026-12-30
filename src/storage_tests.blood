@@ -1,0 +1,36 @@
+namespace reverie.storage
+
+const DIRECTORY: str = "/data/Reverie"
+const CONFIG_PATH: str = "/data/Reverie/config.json"
+
+test "a missing file gives defaults and makes the directory" {
+    provide { std.sys.MemFs } {
+        let stored = open_config(DIRECTORY)
+        assert stored.config == reverie.Config {}
+        assert stored.problem == ""
+        assert std.sys.Fs.exists(DIRECTORY)?
+    }
+}
+
+test "the configuration survives a round trip" {
+    provide { std.sys.MemFs } {
+        let _ = open_config(DIRECTORY)
+        let config = reverie.Config { idle_animation: .BlackHole, idle_animation_accent_rgb: 0x2f6bff }
+        save_config(DIRECTORY, config)?
+        let stored = open_config(DIRECTORY)
+        assert stored.config == config
+        assert stored.problem == ""
+    }
+}
+
+test "a damaged configuration stays as bad file and gives defaults" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all(DIRECTORY)?
+        std.sys.write_text(CONFIG_PATH, "{ not json")?
+        let stored = open_config(DIRECTORY)
+        assert stored.config == reverie.Config {}
+        assert stored.problem.contains("config.json.bad")
+        save_config(DIRECTORY, stored.config)?
+        assert std.sys.Fs.read_text("$CONFIG_PATH.bad")? == "{ not json"
+    }
+}

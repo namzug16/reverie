@@ -1,0 +1,13 @@
+/// The Windows edge. The only file that declares C functions. `shim/reverie_shim.h` describes them.
+namespace reverie.os
+
+pub extern service ReverieOs {
+    fn run_full_screen(animation: u32, accent_rgb: u32) -> i32 = "reverie_run_full_screen"
+    fn run_in_window(parent_window: u64, animation: u32, accent_rgb: u32) -> i32 = "reverie_run_in_window"
+    fn place_animation_preview(animation: u32, accent_rgb: u32, x: f32, y: f32, width: f32, height: f32, clip_x: f32, clip_y: f32, clip_width: f32, clip_height: f32) = "reverie_place_animation_preview"
+    fn read_is_screen_saver() -> i32 = "reverie_read_is_screen_saver"
+    fn write_is_screen_saver(is_enabled: u32) -> i32 = "reverie_write_is_screen_saver"
+    fn read_start_seconds() -> i32 = "reverie_read_start_seconds"
+    fn write_start_seconds(seconds: u32) -> i32 = "reverie_write_start_seconds"
+    fn start_now() -> i32 = "reverie_start_now"
+}

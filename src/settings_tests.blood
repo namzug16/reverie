@@ -1,0 +1,36 @@
+namespace reverie.settings
+
+test "a new idle animation is saved" {
+    let state = SettingsState {}
+    assert state.config.idle_animation == .LiquidMetal
+    assert update(mut state, .IdleAnimationChanged { idle_animation: .Off }) == [.SaveConfig]
+    assert state.config.idle_animation == .Off
+}
+
+test "a swatch changes the accent and its text" {
+    let state = SettingsState.new(reverie.Config {}, "")
+    assert state.accent_text == "dc1f3a"
+    assert update(mut state, .AccentChanged { accent_rgb: 0x0000ff }) == [.SaveConfig]
+    assert state.config.idle_animation_accent_rgb == 0x0000ff
+    assert state.accent_text == "0000ff"
+}
+
+test "accent text changes the accent only when it is a full colour" {
+    let state = SettingsState {}
+    for text in ["", "#", "12345", "12345g", "#1234567", "é1234"] {
+        assert update(mut state, .AccentTextChanged { text: text.clone() }) == []
+        assert state.accent_text == text
+        assert state.config.idle_animation_accent_rgb == 0xdc1f3a
+    }
+    assert update(mut state, .AccentTextChanged { text: " #2F6bff" }) == [.SaveConfig]
+    assert state.config.idle_animation_accent_rgb == 0x2f6bff
+    assert update(mut state, .AccentTextChanged { text: "2f6bff" }) == []
+}
+
+test "the Windows values change only after Windows takes them" {
+    let state = SettingsState {}
+    assert update(mut state, .ScreenSaverChanged { is_enabled: true }) == [.WriteScreenSaver { is_enabled: true }]
+    assert !state.is_screen_saver
+    assert update(mut state, .StartSecondsChanged { seconds: 600 }) == [.WriteStartSeconds { seconds: 600 }]
+    assert state.start_seconds == 0
+}

@@ -1,0 +1,16 @@
+namespace reverie
+
+test "the arguments of Windows select the mode" {
+    assert parse_launch_mode([]) == .Settings
+    assert parse_launch_mode(["/c"]) == .Settings
+    assert parse_launch_mode(["/c:1234"]) == .Settings
+    assert parse_launch_mode(["/s"]) == .FullScreen
+    assert parse_launch_mode(["/S"]) == .FullScreen
+    assert parse_launch_mode(["-s"]) == .FullScreen
+    assert parse_launch_mode(["/p", "1234"]) == .SmallPreview { parent_window: 1234 }
+    assert parse_launch_mode(["/P:1234"]) == .SmallPreview { parent_window: 1234 }
+}
+
+test "bad arguments open the settings" {
+    for argument in ["", "/", "s", "/x", "/p", "/p:", "/p:x", "/é", "/pé", "é"] { assert parse_launch_mode([argument.clone()]) == .Settings }
+}

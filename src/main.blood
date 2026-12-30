@@ -1,0 +1,147 @@
+/// Program entry. Windows starts the same program for the screen saver, for its small preview and for the settings.
+namespace reverie
+
+@derive(Copy, Eq, Show)
+pub enum WindowKey { Settings }
+
+pub struct AppState {
+    pub settings: reverie.settings.SettingsState
+    pub commands: Vec<reverie.settings.SettingsCommand> = []
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, reverie.os.ReverieOs } {
+        let .Some(application_data) = std.sys.Env.var("APPDATA") else {
+            std.sys.Stdio.eprintln("reverie: APPDATA is not set")
+            return 1
+        }
+        // Windows gives "\" and `std.path` knows only "/".
+        let data_directory = std.path.join(application_data.replace("\\", "/"), "Reverie")
+        match parse_launch_mode(std.os.args()) {
+            .Settings => run_settings(data_directory)
+            .FullScreen => {
+                let config = load_config_or_default(data_directory)
+                exit_code(reverie.os.ReverieOs.run_full_screen(config.idle_animation.shim_number(), config.idle_animation_accent_rgb))
+            }
+            .SmallPreview { parent_window } => {
+                let config = load_config_or_default(data_directory)
+                exit_code(reverie.os.ReverieOs.run_in_window(parent_window, config.idle_animation.shim_number(), config.idle_animation_accent_rgb))
+            }
+        }
+    }
+}
+
+priv fn exit_code(status: i32) -> u8 { if status == 0 { 0 } else { 1 } }
+
+/// The screen saver changes no files. The settings tell the user about a damaged file.
+priv fn load_config_or_default(data_directory: str) -> Config needs { std.sys.Fs } {
+    reverie.storage.load_config(data_directory) ?? Config {}
+}
+
+priv fn declare_windows(_state: AppState, mut shell: ui.app.Shell<WindowKey, reverie.settings.SettingsMessage>) {
+    shell.window_with(.Settings, "Reverie", ui.app.WindowSpec.standard(560.0, 820.0))
+    shell.on_close(.Closed)
+    shell.every("read-system-state", std.time.millis(1000), .SystemStateReadDue)
+}
+
+priv fn draw_window(_key: WindowKey, state: AppState, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    reverie.settings_view.draw(state.settings, mut v)
+}
+
+priv fn update_app(mut state: AppState, move message: reverie.settings.SettingsMessage, mut _commands: ui.Cmds<reverie.settings.SettingsMessage>) {
+    state.commands.append_move(reverie.settings.update(mut state.settings, move message))
+}
+
+priv fn run_settings(data_directory: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, ui.WindowHost, reverie.os.ReverieOs } {
+    let stored = reverie.storage.open_config(data_directory)
+    let state = AppState { settings: reverie.settings.SettingsState.new(move stored.config, move stored.problem) }
+    read_system_state(mut state)
+    let runner = ui.app.Runner.open<WindowKey, reverie.settings.SettingsMessage>()
+    defer runner.close()
+    let preview = PreviewPlace {}
+    while runner.next(mut state, declare_windows, draw_window, update_app) {
+        if !runner.is_open(.Settings) {
+            std.sys.Stdio.eprintln("reverie: Windows did not open the settings window")
+            return 1
+        }
+        if execute_commands(mut state, data_directory) { runner.request_quit() }
+        place_preview(mut runner, state, mut preview)
+    }
+    0
+}
+
+@derive(Copy, Eq)
+priv struct PreviewPlace {
+    animation: u32 = 0
+    accent_rgb: u32 = 0
+    rect: ui.Rect = ui.Rect.zero()
+    clip: ui.Rect = ui.Rect.zero()
+    /// The last turn asked for one more turn.
+    was_turn_added: bool = false
+}
+
+/// Keeps the native preview on its place in the settings window.
+/// A turn draws first and then waits for input. Thus the result of an input is only known one turn later.
+priv fn place_preview(mut runner: ui.app.Runner<WindowKey, reverie.settings.SettingsMessage>, state: AppState, mut place: PreviewPlace) needs { reverie.os.ReverieOs } {
+    let new_place = PreviewPlace {}
+    if runner.find_slot(.Settings) is .Some(slot_index) {
+        if move runner.take_slot(slot_index) is .Some(slot) {
+            if slot.session.scene.surface(reverie.settings_view.PREVIEW_SURFACE_ID) is .Some(surface) && surface.visible {
+                new_place.animation = state.settings.config.idle_animation.shim_number()
+                new_place.accent_rgb = state.settings.config.idle_animation_accent_rgb
+                new_place.rect = surface.rect
+                new_place.clip = surface.clip
+            }
+            runner.restore_slot(slot_index, move slot)
+        }
+    }
+    let was_turn_added = place.was_turn_added
+    place.was_turn_added = false
+    let is_changed = new_place != place
+    if is_changed {
+        let (rect, clip) = (new_place.rect, new_place.clip)
+        reverie.os.ReverieOs.place_animation_preview(new_place.animation, new_place.accent_rgb, rect.x, rect.y, rect.w, rect.h, clip.x, clip.y, clip.w, clip.h)
+        place = new_place
+    }
+    if is_changed || !was_turn_added {
+        place.was_turn_added = true
+        runner.wake_now()
+    }
+}
+
+/// Puts the present Windows values in the state.
+priv fn read_system_state(mut state: AppState) needs { reverie.os.ReverieOs } {
+    state.settings.is_screen_saver = reverie.os.ReverieOs.read_is_screen_saver() == 1
+    let seconds = reverie.os.ReverieOs.read_start_seconds()
+    state.settings.start_seconds = if seconds > 0 { seconds.to_u64() } else { 0 }
+}
+
+/// The answer is true when the program must stop.
+priv fn execute_commands(mut state: AppState, data_directory: str) -> bool needs { std.sys.Fs, reverie.os.ReverieOs } {
+    let commands = std.mem.take(mut state.commands)
+    // An old error goes away when the user does something. The periodic read is not such an action.
+    if commands.any({ command => !(command is .ReadSystemState) }) { state.settings.problem = "" }
+    let is_quit_requested = false
+    for command in move commands {
+        match command {
+            .SaveConfig => try { reverie.storage.save_config(data_directory, state.settings.config)? } catch {
+                std.sys.IoError { kind, .. } => state.settings.problem = "reverie cannot save the settings: ${reverie.storage.reason(kind)}."
+            }
+            .WriteScreenSaver { is_enabled } => {
+                let status = reverie.os.ReverieOs.write_is_screen_saver(if is_enabled { 1 } else { 0 })
+                read_system_state(mut state)
+                if status != 0 || state.settings.is_screen_saver != is_enabled {
+                    state.settings.problem = "Windows did not change the screen saver. reverie.scr must be in the same folder as this program."
+                }
+            }
+            .WriteStartSeconds { seconds } => {
+                if reverie.os.ReverieOs.write_start_seconds(seconds.to_u32()) != 0 { state.settings.problem = "Windows did not change the start time." }
+                read_system_state(mut state)
+            }
+            .StartNow => if reverie.os.ReverieOs.start_now() != 0 { state.settings.problem = "Windows did not start the screen saver." }
+            .ReadSystemState => read_system_state(mut state)
+            .Quit => is_quit_requested = true
+        }
+    }
+    is_quit_requested
+}

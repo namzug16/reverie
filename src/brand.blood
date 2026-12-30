@@ -1,0 +1,90 @@
+/// The brand values and the mark of Cortex. The settings use these values and no others.
+namespace reverie.brand
+
+pub const GROUND_RGB: u32 = 0x0a0a0a
+pub const PANEL_RGB: u32 = 0x161616
+pub const PANEL_HOVER_RGB: u32 = 0x202020
+pub const LINE_RGB: u32 = 0x2c2c2c
+pub const TEXT_RGB: u32 = 0xf2f2f2
+pub const SECOND_TEXT_RGB: u32 = 0x8a8a8a
+/// Second text directly on the ground. A bright desktop can show through the ground.
+pub const GROUND_SECOND_TEXT_RGB: u32 = 0xb4b4b4
+/// Only for shapes and large text. The contrast on the ground is 4.05:1.
+pub const RED_RGB: u32 = 0xdc1f3a
+/// The lit window of the mark.
+pub const LIT_WINDOW_RGB: u32 = 0xf7f2f2
+/// The lower edge of a key cap.
+pub const DARK_RED_RGB: u32 = 0x8c1024
+pub const SMALL_RED_TEXT_RGB: u32 = 0xff4057
+
+pub fn color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+/// `View.field` draws the label in the text colour when the value is empty. This makes the label look like a hint.
+pub fn field_text_color(value: str) -> ui.Color { color(if value.is_empty() { SECOND_TEXT_RGB } else { TEXT_RGB }) }
+
+pub fn text_style(size_in_points: f32, face: u8, rgb: u32) -> ui.Style {
+    ui.Style { font: ui.Font.sized(size_in_points, face), color: .Some(color(rgb)) }
+}
+
+// The outlines of the four parts of the mark, clockwise, in the coordinates of `assets/cortex-icon.svg` in the Cortex repository.
+// The folds are the gaps between the parts, thus the real ground shows through them.
+// The folds are 42 units wide here and 36 units in the icon, because the mark is small on the display.
+priv const TOP_LEFT_PART: [(f32, f32); 30] = [
+    (472.0, 549.0), (448.0, 557.0), (390.0, 591.0), (369.0, 597.0), (355.0, 596.0), (342.0, 593.0), (295.0, 570.0), (259.0, 557.0),
+    (266.0, 524.0), (277.0, 490.0), (292.0, 458.0), (309.0, 428.0), (338.0, 385.0), (423.0, 275.0), (471.0, 201.0), (480.0, 190.0),
+    (491.0, 182.0), (491.0, 330.0), (492.0, 345.0), (497.0, 359.0), (506.0, 376.0), (540.0, 414.0), (544.0, 422.0), (545.0, 432.0),
+    (544.0, 442.0), (539.0, 451.0), (515.0, 484.0), (504.0, 503.0), (496.0, 526.0), (492.0, 546.0)
+]
+
+priv const TOP_RIGHT_PART: [(f32, f32); 25] = [
+    (535.0, 543.0), (544.0, 516.0), (579.0, 467.0), (586.0, 447.0), (587.0, 432.0), (586.0, 417.0), (579.0, 397.0), (568.0, 382.0),
+    (540.0, 351.0), (534.0, 337.0), (533.0, 182.0), (544.0, 190.0), (553.0, 201.0), (601.0, 275.0), (675.0, 371.0), (706.0, 413.0),
+    (724.0, 443.0), (740.0, 474.0), (753.0, 507.0), (760.0, 530.0), (691.0, 498.0), (668.0, 493.0), (652.0, 493.0), (623.0, 500.0),
+    (565.0, 534.0)
+]
+
+priv const BOTTOM_LEFT_PART: [(f32, f32); 28] = [
+    (489.0, 589.0), (480.0, 616.0), (445.0, 665.0), (438.0, 685.0), (437.0, 700.0), (438.0, 715.0), (445.0, 735.0), (456.0, 750.0),
+    (482.0, 778.0), (490.0, 792.0), (491.0, 853.0), (446.0, 845.0), (420.0, 837.0), (396.0, 826.0), (373.0, 813.0), (351.0, 797.0),
+    (322.0, 769.0), (297.0, 737.0), (284.0, 714.0), (273.0, 690.0), (262.0, 651.0), (257.0, 625.0), (256.0, 599.0), (333.0, 634.0),
+    (356.0, 639.0), (372.0, 639.0), (401.0, 632.0), (459.0, 598.0)
+]
+
+priv const BOTTOM_RIGHT_PART: [(f32, f32); 33] = [
+    (552.0, 583.0), (576.0, 575.0), (634.0, 541.0), (655.0, 535.0), (669.0, 536.0), (682.0, 539.0), (737.0, 566.0), (767.0, 576.0),
+    (767.0, 625.0), (762.0, 651.0), (755.0, 677.0), (746.0, 702.0), (734.0, 726.0), (711.0, 759.0), (693.0, 779.0), (673.0, 797.0),
+    (651.0, 813.0), (628.0, 826.0), (604.0, 837.0), (578.0, 845.0), (533.0, 853.0), (533.0, 802.0), (530.0, 780.0), (518.0, 756.0),
+    (484.0, 718.0), (480.0, 710.0), (479.0, 700.0), (480.0, 690.0), (485.0, 681.0), (509.0, 648.0), (520.0, 629.0), (528.0, 606.0),
+    (532.0, 586.0)
+]
+
+priv const MARK_LEFT: f32 = 256.0
+priv const MARK_TOP: f32 = 176.0
+priv const MARK_WIDTH: f32 = 512.0
+priv const MARK_HEIGHT: f32 = 678.0
+
+/// The Cortex mark: one drop, cut by two folds into four windows. One window is lit.
+pub fn cortex_mark<Msg>(mut v: ui.View<Msg>, key: str, height_in_points: f32) {
+    let scale = height_in_points / MARK_HEIGHT
+    v.canvas_static(key, ui.Size { w: MARK_WIDTH * scale, h: height_in_points }) { mut canvas =>
+        fill_part(mut canvas, TOP_LEFT_PART, (400.0, 472.0), RED_RGB, scale)
+        fill_part(mut canvas, TOP_RIGHT_PART, (656.0, 424.0), LIT_WINDOW_RGB, scale)
+        fill_part(mut canvas, BOTTOM_LEFT_PART, (348.0, 720.0), RED_RGB, scale)
+        fill_part(mut canvas, BOTTOM_RIGHT_PART, (640.0, 676.0), RED_RGB, scale)
+    }
+}
+
+/// Fills one part with triangles around `centre`. Each point of the outline must be visible from `centre`.
+priv fn fill_part(mut canvas: ui.canvas.Ctx, outline: [(f32, f32)], centre: (f32, f32), rgb: u32, scale: f32) {
+    for i in 0..outline.len() {
+        // The two inner edges touch other triangles. A smooth edge there would show as a line.
+        canvas.tri_solid(
+            mark_point(outline[i], scale), mark_point(outline[(i + 1) % outline.len()], scale), mark_point(centre, scale),
+            color(rgb), ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA,
+        )
+    }
+}
+
+priv fn mark_point(point: (f32, f32), scale: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new((point.0 - MARK_LEFT) * scale, (point.1 - MARK_TOP) * scale)
+}

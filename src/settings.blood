@@ -1,0 +1,88 @@
+/// The settings state machine. Pure: `update` returns commands, `reverie.main` executes them.
+namespace reverie.settings
+
+pub struct SettingsState {
+    pub config: reverie.Config = reverie.Config {}
+    /// The text in the accent field. The user can be in the middle of a change, thus it can be bad.
+    pub accent_text: str = ""
+    /// True = Windows starts Reverie when there is no input.
+    pub is_screen_saver: bool = false
+    /// Windows keeps this value. 0 = not known.
+    pub start_seconds: u64 = 0
+    /// The last error, in plain words. Empty = none.
+    pub problem: str = ""
+}
+
+pub fn SettingsState.new(move config: reverie.Config, move problem: str) -> SettingsState {
+    let accent_text = hex_text(config.idle_animation_accent_rgb)
+    SettingsState { config: move config, accent_text: move accent_text, problem: move problem }
+}
+
+@derive(Eq, Show)
+pub enum SettingsMessage {
+    IdleAnimationChanged { idle_animation: reverie.IdleAnimation }
+    AccentChanged { accent_rgb: u32 }
+    AccentTextChanged { text: str }
+    ScreenSaverChanged { is_enabled: bool }
+    StartSecondsChanged { seconds: u64 }
+    StartNowRequested
+    /// The user can change the same values in the Windows dialog.
+    SystemStateReadDue
+    Closed
+}
+
+@derive(Eq, Show)
+pub enum SettingsCommand {
+    SaveConfig
+    WriteScreenSaver { is_enabled: bool }
+    WriteStartSeconds { seconds: u64 }
+    StartNow
+    ReadSystemState
+    Quit
+}
+
+pub fn update(mut state: SettingsState, move message: SettingsMessage) -> Vec<SettingsCommand> {
+    match move message {
+        .IdleAnimationChanged { idle_animation } => {
+            state.config.idle_animation = idle_animation
+            [.SaveConfig]
+        }
+        .AccentChanged { accent_rgb } => {
+            state.config.idle_animation_accent_rgb = accent_rgb
+            state.accent_text = hex_text(accent_rgb)
+            [.SaveConfig]
+        }
+        .AccentTextChanged { text } => {
+            state.accent_text = move text
+            let .Some(accent_rgb) = parse_hex_color(state.accent_text) else { return [] }
+            if accent_rgb == state.config.idle_animation_accent_rgb { return [] }
+            state.config.idle_animation_accent_rgb = accent_rgb
+            [.SaveConfig]
+        }
+        .ScreenSaverChanged { is_enabled } => [.WriteScreenSaver { is_enabled }]
+        .StartSecondsChanged { seconds } => [.WriteStartSeconds { seconds }]
+        .StartNowRequested => [.StartNow]
+        .SystemStateReadDue => [.ReadSystemState]
+        .Closed => [.Quit]
+    }
+}
+
+/// Six digits, for example "dc1f3a".
+fn hex_text(rgb: u32) -> str {
+    let digits: Vec<u8> = []
+    digits.push_hex(rgb.to_u64(), 6, .Lower)
+    std.text.from_utf8_lossy(digits)
+}
+
+/// Six hexadecimal digits, with or without `#`.
+pub fn parse_hex_color(text: str) -> Option<u32> {
+    let trimmed = text.trim()
+    let start: u64 = if trimmed.starts_with("#") { 1 } else { 0 }
+    if trimmed.len() != start + 6 { return .None }
+    let rgb: u32 = 0
+    for i in start..trimmed.len() {
+        let .Some(digit) = std.enc.hex_nibble(trimmed.byte(i)) else { return .None }
+        rgb = rgb * 16 + digit.to_u32()
+    }
+    .Some(rgb)
+}

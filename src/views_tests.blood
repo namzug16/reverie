@@ -1,0 +1,55 @@
+/// Headless tests of the settings view.
+namespace reverie.views_tests
+
+priv struct SettingsHarness {
+    state: reverie.settings.SettingsState
+    sent: Vec<reverie.settings.SettingsMessage> = []
+}
+
+priv fn draw_settings(harness: SettingsHarness, mut v: ui.View<reverie.settings.SettingsMessage>) { reverie.settings_view.draw(harness.state, mut v) }
+
+priv fn record_settings(mut harness: SettingsHarness, move message: reverie.settings.SettingsMessage, move commands: ui.Cmds<reverie.settings.SettingsMessage>) -> ui.Cmds<reverie.settings.SettingsMessage> {
+    harness.sent.push(move message)
+    move commands
+}
+
+/// The scene is tall, because a control outside the scroll area takes no input.
+priv fn open_settings(harness: SettingsHarness) -> ui.Scene<reverie.settings.SettingsMessage> {
+    let scene = ui.Scene.open<reverie.settings.SettingsMessage>(1024, 560.0, 1200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_with(harness, mut shell, ui.OutlineText {}, draw_settings)
+    scene
+}
+test "each settings control sends its message" {
+    let harness = SettingsHarness { state: reverie.settings.SettingsState {} }
+    let scene = open_settings(harness)
+    let sections = ui.key("root").child("sections")
+    let idle_animation = sections.child("idle-animation").child("panel")
+    let screen_saver = sections.child("screen-saver").child("panel")
+    let controls: Vec<ui.Id> = [
+        idle_animation.child("content").child("styles").child("black hole")
+        idle_animation.child("accent").child("gold")
+        screen_saver.child("is-enabled").child("action")
+        screen_saver.child("start-time").child("choice").child("items").child("10 min")
+        sections.child("start-now")
+    ]
+    for control in controls { scene.input_with(mut harness, .Activate { id: control }, draw_settings, record_settings) }
+    assert harness.sent == [
+        .IdleAnimationChanged { idle_animation: .BlackHole }
+        .AccentChanged { accent_rgb: 0xe8b020 }
+        .ScreenSaverChanged { is_enabled: true }
+        .StartSecondsChanged { seconds: 600 }
+        .StartNowRequested
+    ]
+}
+test "the settings have a place for the preview, but not when the animation is off" {
+    let state = reverie.settings.SettingsState {}
+    let .Some(surface) = open_settings(SettingsHarness { state: move state }).surface(reverie.settings_view.PREVIEW_SURFACE_ID) else {
+        assert false
+        return
+    }
+    assert surface.visible && surface.rect.w > 400.0 && surface.rect.h > 200.0
+    let off_state = reverie.settings.SettingsState { config: reverie.Config { idle_animation: .Off } }
+    assert open_settings(SettingsHarness { state: move off_state }).surface(reverie.settings_view.PREVIEW_SURFACE_ID).is_none()
+}

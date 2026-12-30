@@ -1,0 +1,185 @@
+namespace reverie.settings_view
+
+priv const TOP_PADDING: f32 = 16.0
+priv const ROW_PADDING: f32 = 16.0
+priv const START_TIME_WIDTH: f32 = 280.0
+
+pub fn draw(state: reverie.settings.SettingsState, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let root_style = v.style(ui.Style {
+        bg: .Some(reverie.brand.color(reverie.brand.GROUND_RGB))
+        pad: ui.Insets { top: TOP_PADDING }
+    })
+    v.col("root", ui.Box { h: .Fill, style: root_style }) { mut v =>
+        v.scroll("sections", ui.Box { h: .Fill, gap: 24.0, pad: ui.Insets { left: 24.0, top: 4.0, right: 24.0, bottom: 24.0 } }) { mut v =>
+            draw_title(mut v)
+            if !state.problem.is_empty() { draw_warning("problem", state.problem, mut v) }
+            draw_section("idle-animation", "idle animation", mut v) { mut v => draw_idle_animation(state, mut v) }
+            draw_section("screen-saver", "screen saver", mut v) { mut v => draw_screen_saver(state, mut v) }
+            ui.kit.button(mut v, "start-now", "start now", ui.kit.ButtonStyle { kind: .Secondary, size: .Lg, radius: 10.0, fill: true }, .Dark, .StartNowRequested)
+        }
+    }
+}
+priv fn draw_title(mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let word_style = v.style(reverie.brand.text_style(22.0, ui.FACE_BOLD, reverie.brand.TEXT_RGB))
+    v.row("title", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        reverie.brand.cortex_mark(mut v, "mark", 30.0)
+        v.text("word", "reverie", word_style)
+    }
+}
+
+priv fn draw_section(
+    key: str,
+    title: str,
+    mut v: ui.View<reverie.settings.SettingsMessage>,
+    body: |mut ui.View<reverie.settings.SettingsMessage>| -> (),
+) {
+    let title_style = v.style(reverie.brand.text_style(12.0, ui.FACE_MONO, reverie.brand.SMALL_RED_TEXT_RGB))
+    let panel_style = v.style(ui.Style {
+        bg: .Some(reverie.brand.color(reverie.brand.PANEL_RGB))
+        border_w: 1.0
+        border: .Some(reverie.brand.color(reverie.brand.LINE_RGB))
+        radius: 12.0
+        pad: ui.Insets.xy(0.0, 6.0)
+    })
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        v.text("title", title, title_style)
+        v.describe_heading()
+        v.col("panel", ui.Box { style: panel_style }) { mut v => body(mut v) }
+    }
+}
+
+/// One line: a name at the left and a control at the right.
+priv fn draw_row(
+    key: str,
+    label: str,
+    mut v: ui.View<reverie.settings.SettingsMessage>,
+    control: |mut ui.View<reverie.settings.SettingsMessage>| -> (),
+) {
+    let label_style = v.style(reverie.brand.text_style(13.0, ui.FACE_REGULAR, reverie.brand.TEXT_RGB))
+    v.row(key, ui.Box { h: .Fixed(42.0), gap: 12.0, align: .Center, pad: ui.Insets.xy(ROW_PADDING, 0.0) }) { mut v =>
+        v.text_box("label", label, .Fill, .Fixed(18.0), label_style)
+        control(mut v)
+    }
+}
+
+priv fn draw_note(key: str, text: str, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let note_style = v.style(reverie.brand.text_style(12.0, ui.FACE_REGULAR, reverie.brand.SECOND_TEXT_RGB))
+    v.row(key, ui.Box { pad: ui.Insets { left: ROW_PADDING, right: ROW_PADDING, top: 0.0, bottom: 10.0 } }) { mut v =>
+        v.text_box("text", text, .Fill, .Hug, note_style)
+    }
+}
+
+priv fn draw_warning(key: str, text: str, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let warning_style = v.style(ui.Style {
+        bg: .Some(reverie.brand.color(0x2a1216))
+        border_w: 1.0
+        border: .Some(reverie.brand.color(reverie.brand.RED_RGB))
+        radius: 10.0
+        pad: ui.Insets.xy(14.0, 11.0)
+    })
+    let text_style = v.style(reverie.brand.text_style(13.0, ui.FACE_MEDIUM, reverie.brand.TEXT_RGB))
+    v.row(key, ui.Box { style: warning_style }) { mut v => v.text_box("text", text, .Fill, .Hug, text_style) }
+}
+
+priv fn draw_value(key: str, text: str, rgb: u32, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let value_style = v.style(reverie.brand.text_style(12.0, ui.FACE_MONO, rgb))
+    v.text(key, text, value_style)
+}
+
+priv const START_TIMES: [u64; 5] = [60, 300, 600, 1800, 3600]
+
+priv fn draw_screen_saver(state: reverie.settings.SettingsState, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let is_enabled = state.is_screen_saver
+    ui.kit.switch(mut v, "is-enabled", "use reverie as the screen saver", is_enabled, .ScreenSaverChanged { is_enabled: !is_enabled }, .Dark)
+    draw_row("start-time", "start after", mut v) { mut v =>
+        let labels: Vec<str> = ["1 min", "5 min", "10 min", "30 min", "1 h"]
+        ui.kit.segments(mut v, "choice", labels, nearest_start_time_index(state.start_seconds), START_TIME_WIDTH, .Dark) { i => .StartSecondsChanged { seconds: START_TIMES[i] } }
+    }
+    draw_note("note", start_note(state), mut v)
+}
+
+/// The Windows dialog permits all values, thus the saved value is possibly not one of the choices.
+priv fn nearest_start_time_index(start_seconds: u64) -> u64 {
+    START_TIMES.find_index({ seconds => seconds >= start_seconds }) ?? START_TIMES.len() - 1
+}
+
+priv fn start_note(state: reverie.settings.SettingsState) -> str {
+    if !state.is_screen_saver { return "windows does not start reverie now" }
+    if state.config.idle_animation is .Off { return "the animation is off, thus nothing covers the windows" }
+    if state.start_seconds == 60 { return "covers the windows after 1 minute with no input" }
+    "covers the windows after ${state.start_seconds / 60} minutes with no input"
+}
+/// `reverie.main` puts the live preview on the surface that has this number.
+pub const PREVIEW_SURFACE_ID: u32 = 1
+priv const PREVIEW_HEIGHT: f32 = 210.0
+
+priv const ANIMATIONS: [(reverie.IdleAnimation, str); 12] = [
+    (.LiquidMetal, "liquid metal"), (.MeshGradient, "mesh gradient"), (.NeuroNoise, "neuro noise")
+    (.InkSmoke, "ink smoke"), (.Halftone, "halftone"), (.BlackHole, "black hole")
+    (.Ridgelines, "ridgelines"), (.Topography, "topography"), (.Kaleidoscope, "kaleidoscope")
+    (.WarpSpeed, "warp speed"), (.Shuffle, "shuffle"), (.Off, "off")
+]
+
+/// The first colour is the default.
+priv const ACCENTS: [(u32, str); 8] = [
+    (0xdc1f3a, "blood red"), (0xf2661c, "orange"), (0xe8b020, "gold"), (0x1fb864, "green")
+    (0x14b8c4, "teal"), (0x2f6bff, "blue"), (0x8b3dff, "violet"), (0xff3d9a, "pink")
+]
+
+priv fn draw_idle_animation(state: reverie.settings.SettingsState, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let empty_style = v.style(ui.Style { bg: .Some(reverie.brand.color(reverie.brand.GROUND_RGB)), radius: 9.0 })
+    v.col("content", ui.Box { gap: 12.0, pad: ui.Insets { left: ROW_PADDING, right: ROW_PADDING, top: 10.0, bottom: 4.0 } }) { mut v =>
+        if state.config.idle_animation is .Off {
+            v.col("preview", ui.Box { h: .Fixed(PREVIEW_HEIGHT), align: .Center, justify: .Center, style: empty_style }) { mut v =>
+                draw_value("text", "the windows stay visible", reverie.brand.SECOND_TEXT_RGB, mut v)
+            }
+        } else {
+            v.surface_styled("preview", PREVIEW_SURFACE_ID, .Fill, .Fixed(PREVIEW_HEIGHT), empty_style)
+        }
+        let tracks: Vec<ui.GridTrack> = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+        v.grid("styles", ui.Box { gap: 8.0 }, tracks) { mut v =>
+            for (animation, label) in ANIMATIONS { draw_animation_choice(animation, label, animation == state.config.idle_animation, mut v) }
+        }
+    }
+    draw_row("accent", "accent", mut v) { mut v =>
+        for (rgb, name) in ACCENTS { draw_swatch(rgb, name, rgb == state.config.idle_animation_accent_rgb, mut v) }
+        let is_text_good = reverie.settings.parse_hex_color(state.accent_text).is_some()
+        let field_style = v.style(ui.Style {
+            font: ui.Font.sized(13.0, ui.FACE_MONO)
+            bg: .Some(reverie.brand.color(reverie.brand.GROUND_RGB))
+            color: .Some(reverie.brand.color(if is_text_good { reverie.brand.TEXT_RGB } else { reverie.brand.SMALL_RED_TEXT_RGB }))
+            caret_ink: .Some(reverie.brand.color(reverie.brand.SMALL_RED_TEXT_RGB))
+            border_w: 1.0
+            border: .Some(reverie.brand.color(reverie.brand.LINE_RGB))
+            radius: 7.0
+            pad: ui.Insets.xy(10.0, 5.0)
+        })
+        v.field("hex", "hex", state.accent_text, ui.FieldSpec { w: .Fixed(80.0), h: .Fixed(30.0), style: field_style }) { move text => .AccentTextChanged { text: move text } }
+    }
+}
+
+priv fn draw_animation_choice(animation: reverie.IdleAnimation, label: str, is_selected: bool, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let style = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_REGULAR, .Center)
+        color: .Some(reverie.brand.color(if is_selected { reverie.brand.TEXT_RGB } else { reverie.brand.GROUND_SECOND_TEXT_RGB }))
+        bg: .Some(reverie.brand.color(if is_selected { 0x2a1216 } else { reverie.brand.GROUND_RGB }))
+        hover_bg: .Some(reverie.brand.color(if is_selected { 0x34161b } else { reverie.brand.PANEL_HOVER_RGB }))
+        border_w: 1.0
+        border: .Some(reverie.brand.color(if is_selected { reverie.brand.RED_RGB } else { reverie.brand.LINE_RGB }))
+        radius: 8.0
+    })
+    v.button_box(label, label, .Fill, .Fixed(34.0), style, .IdleAnimationChanged { idle_animation: animation })
+    v.describe(if is_selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+}
+
+priv fn draw_swatch(rgb: u32, name: str, is_selected: bool, mut v: ui.View<reverie.settings.SettingsMessage>) {
+    let style = v.style(ui.Style {
+        font: ui.Font.sized(0.0, ui.FACE_REGULAR)
+        bg: .Some(reverie.brand.color(rgb))
+        border_w: if is_selected { 2.5 } else { 0.0 }
+        border: .Some(reverie.brand.color(reverie.brand.TEXT_RGB))
+        corners: .Circle
+    })
+    v.button_box(name, name, .Fixed(22.0), .Fixed(22.0), style, .AccentChanged { accent_rgb: rgb })
+    v.describe(if is_selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+}

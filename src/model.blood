@@ -1,0 +1,50 @@
+/// Types that two or more parts of Reverie use.
+namespace reverie
+
+/// The same names as in Cortex, thus the two configurations agree.
+@derive(Copy, Eq, Show, std.Json)
+pub enum IdleAnimation { Off, LiquidMetal, MeshGradient, NeuroNoise, InkSmoke, Halftone, BlackHole, Ridgelines, Topography, Kaleidoscope, WarpSpeed, Shuffle }
+
+/// The number in `reverie_shim.h`.
+pub fn IdleAnimation.shim_number(animation: IdleAnimation) -> u32 {
+    match animation {
+        .Off => 0, .LiquidMetal => 1, .MeshGradient => 2, .NeuroNoise => 3, .InkSmoke => 4
+        .Halftone => 5, .BlackHole => 6, .Ridgelines => 7, .Topography => 8
+        .Kaleidoscope => 9, .WarpSpeed => 10, .Shuffle => 11
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Config {
+    pub version: u64 = 1
+    pub idle_animation: IdleAnimation = .LiquidMetal
+    pub idle_animation_accent_rgb: u32 = 0xdc1f3a
+}
+
+/// What Windows wants from a screen saver. It tells it with the arguments.
+@derive(Copy, Eq, Show)
+pub enum LaunchMode {
+    Settings
+    FullScreen
+    /// Draw in this window of the Windows dialog.
+    SmallPreview { parent_window: u64 }
+}
+
+/// "/s", "/p 123", "/p:123", "/c", "/c:123" or nothing. Windows can also use "-" and capital letters.
+pub fn parse_launch_mode(arguments: [str]) -> LaunchMode {
+    if arguments.len() == 0 { return .Settings }
+    let first = arguments[0].lower()
+    if first.len() < 2 || !(first.starts_with("/") || first.starts_with("-")) { return .Settings }
+    match first.byte(1) {
+        // The byte of "s", then the byte of "p".
+        115 => .FullScreen
+        112 => {
+            // 58 is the byte of ":".
+            let number = if first.len() > 3 && first.byte(2) == 58 { first[3..first.len()].clone() } else if arguments.len() > 1 { arguments[1].clone() } else { "" }
+            // No window has the number 0.
+            let parent_window = std.num.parse_u64(number) ?? 0
+            if parent_window == 0 { .Settings } else { .SmallPreview { parent_window } }
+        }
+        _ => .Settings
+    }
+}
