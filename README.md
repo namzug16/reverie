@@ -12,11 +12,12 @@ Reverie is built with Blood (unofficial). It is not a product of the Blood proje
 ## Use
 
 1. Build Reverie. Refer to [Build](#build).
-2. Open `out\reverie.exe`. This opens the settings.
-3. Select an animation and an accent color. Reverie saves each change immediately.
-4. Set "use reverie as the screen saver" to on.
+2. Install it: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1`
+3. Open "Reverie" from the Start menu or the search bar. This opens the settings.
+4. Select an animation and an accent color. Reverie saves each change immediately.
+5. Set "use reverie as the screen saver" to on.
 
-Windows uses the file `out\reverie.scr` directly. If you move or delete the `out` folder, open the settings and set the switch to on again.
+The installed program is in `%LOCALAPPDATA%\Programs\Reverie`.
 
 Move the pointer, click or press a key to stop the animation.
 
@@ -52,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 
 `-Test` also runs all tests. It draws each animation on the GPU and puts the pictures in `out\pictures`.
 
-Close Reverie before you build. The next start of the screen saver uses the new build.
+After a build, close Reverie and run `scripts\install.ps1` again to update the installed program.
 
 ## Change or add an animation
 
@@ -84,4 +85,4 @@ To copy an animation from Cortex, change these parts of the Metal code:
 ## Uninstall
 
 1. Open the settings and set "use reverie as the screen saver" to off.
-2. Delete this folder and `%APPDATA%\Reverie`.
+2. Delete `%LOCALAPPDATA%\Programs\Reverie`, `%APPDATA%\Reverie` and the "Reverie" shortcut in the Start menu.
